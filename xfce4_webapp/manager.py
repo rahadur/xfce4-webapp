@@ -226,6 +226,11 @@ def _tool_command() -> str | None:
     return None
 
 
+def tool_command() -> str | None:
+    """Absolute path of the installed xfce4-webapp command, or None."""
+    return _tool_command()
+
+
 def _write(app: WebApp, direct: bool = False) -> None:
     """Write the launcher.
 

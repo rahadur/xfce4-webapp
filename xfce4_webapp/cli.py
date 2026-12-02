@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import shlex
 import sys
 from dataclasses import asdict
 
-from . import __version__, browsers, desktop, extensions, icons, manager
+from . import __version__, browsers, desktop, extensions, icons, manager, shortcuts
 from .manager import WebAppError
 
 
@@ -179,6 +181,44 @@ def cmd_update_extensions(args) -> int:
     return 1 if failed else 0
 
 
+def _opens_manager(command: str) -> bool:
+    """A shortcut command that opens this tool's window (ours, or one the user typed)."""
+    return re.search(r"xfce4-webapp['\"]?( gui)?$", command.strip()) is not None
+
+
+def cmd_shortcut(args) -> int:
+    """Show, set or remove the XFCE keyboard shortcut that opens the manager window."""
+    try:
+        current = shortcuts.assigned(_opens_manager)
+        if args.remove:
+            for accel in current:
+                shortcuts.release(accel, _opens_manager)
+            print("Shortcut removed." if current else "No shortcut was set.")
+            return 0
+        if not args.keys:
+            if current:
+                print("Opens Web Apps: " + ", ".join(shortcuts.pretty(a) for a in current))
+            else:
+                print('No shortcut set. Set one with: xfce4-webapp shortcut "Super+W"')
+            return 0
+        tool = manager.tool_command()
+        if not tool:
+            raise WebAppError(
+                "xfce4-webapp is not installed, so a shortcut would have nothing fixed to run. "
+                "Run ./install.sh first."
+            )
+        accel = shortcuts.normalize(args.keys)
+        # A full path, because XFCE doesn't run shortcuts through your shell's PATH.
+        shortcuts.assign(accel, f"{shlex.quote(tool)} gui", _opens_manager)
+        for old in current:
+            if old != accel:
+                shortcuts.release(old, _opens_manager)
+    except shortcuts.ShortcutError as e:
+        raise WebAppError(str(e)) from e
+    print(f"{shortcuts.pretty(accel)} now opens Web Apps.")
+    return 0
+
+
 def cmd_browsers(args) -> int:
     found = {b.id: b for b in browsers.detect()}
     default = browsers.default()
@@ -274,6 +314,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("update-extensions", help="download the latest Vimium for your web apps").set_defaults(
         func=cmd_update_extensions)
+    sc = sub.add_parser("shortcut", help="keyboard shortcut that opens this window, e.g. \"Super+W\"")
+    sc.add_argument("keys", nargs="?", help='e.g. "Super+W" or "Ctrl+Alt+W"; omit to show the current one')
+    sc.add_argument("--remove", action="store_true", help="remove the shortcut")
+    sc.set_defaults(func=cmd_shortcut)
     sub.add_parser("browsers", help="show supported and installed browsers").set_defaults(func=cmd_browsers)
     sub.add_parser("gui", help="open the graphical manager").set_defaults(func=cmd_gui)
     return p

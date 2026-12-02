@@ -53,6 +53,19 @@ xfce4-webapp browsers                                     # which browsers were 
 
 To add a web app to the panel: right-click it in the Whisker menu, then choose *Add to Panel*.
 
+### Keyboard shortcut for Web Apps
+
+```bash
+xfce4-webapp shortcut "Super+W"     # or: ./install.sh --shortcut "Super+W"
+xfce4-webapp shortcut               # show the current shortcut
+xfce4-webapp shortcut --remove
+```
+
+This adds an entry to XFCE's *Settings → Keyboard → Application Shortcuts* that runs
+`~/.local/bin/xfce4-webapp gui` by its full path. A plain `xfce4-webapp` command typed into
+that dialog often does nothing, because XFCE runs shortcuts without your shell's `PATH`.
+Shortcuts already used by another app or by the window manager are refused.
+
 ## Where things go
 
 | What | Where |

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install xfce4-webapp for the current user (no root, no pip needed).
 #   ./install.sh              install or upgrade
+#   ./install.sh --shortcut "Super+W"   also set a keyboard shortcut that opens Web Apps
 #   ./install.sh --uninstall  remove the tool (your web apps are left alone)
 set -euo pipefail
 
@@ -20,6 +21,7 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     # Launchers normally run "xfce4-webapp exec"; point them at the browser before removing it.
     if [[ -x "$BIN" ]]; then
         "$BIN" regenerate --direct >/dev/null || true
+        "$BIN" shortcut --remove >/dev/null 2>&1 || true
     fi
     rm -rf "$LIB"
     rm -f "$BIN" "$APPS/xfce4-webapp.desktop"
@@ -51,6 +53,10 @@ chmod 755 "$APPS/xfce4-webapp.desktop"
 refresh
 
 echo "Installed: $BIN"
+
+if [[ "${1:-}" == "--shortcut" && -n "${2:-}" ]]; then
+    "$BIN" shortcut "$2" || echo "Note: the keyboard shortcut was not set (see above)."
+fi
 echo "Open \"Web Apps\" from the applications menu, or run: xfce4-webapp --help"
 
 if ! python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk' >/dev/null 2>&1; then
