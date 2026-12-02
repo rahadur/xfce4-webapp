@@ -90,6 +90,42 @@ class InstallTests(unittest.TestCase):
         self.assertIsNone(extensions.installed_version(VIMIUM, CHROMIUM))
 
 
+class AppModeKeysTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        extensions._extract(VIMIUM_TARBALL, self.dir)
+        self.settings = self.dir / "lib" / "settings.js"
+
+    def test_patch_sets_default_key_mappings(self):
+        self.assertTrue(extensions.apply_app_mode(VIMIUM, self.dir))
+        text = self.settings.read_text()
+        line = next(l for l in text.splitlines() if "keyMappings:" in l)
+        value = json.loads(line.split("keyMappings:", 1)[1].strip().rstrip(","))
+        self.assertEqual(value, extensions.VIMIUM_APP_MODE_KEYS)
+        self.assertIn("map F LinkHints.activateMode", value)
+        self.assertTrue(extensions.apply_app_mode(VIMIUM, self.dir))  # idempotent
+        self.assertEqual(self.settings.read_text(), text)
+
+    def test_unknown_vimium_version_left_untouched(self):
+        self.settings.write_text("const defaultOptions = { keyMappings: '' };\n")
+        self.assertFalse(extensions.apply_app_mode(VIMIUM, self.dir))
+        self.assertEqual(self.settings.read_text(), "const defaultOptions = { keyMappings: '' };\n")
+
+    def test_install_and_ensure_patch(self):
+        with mock.patch.dict(os.environ, {"XDG_DATA_HOME": self.tmp.name}), \
+                mock.patch.object(extensions, "latest_tag", return_value="v2.4.2"), \
+                mock.patch.object(extensions, "_download", return_value=VIMIUM_TARBALL):
+            d = extensions.ensure(VIMIUM, CHROMIUM)
+            settings = d / "lib" / "settings.js"
+            self.assertIn(extensions.APP_MODE_MARKER, settings.read_text())
+            # A copy installed before this patch existed gets patched on next use.
+            settings.write_bytes(b'  keyMappings: "# Insert your preferred key mappings here.",\n')
+            extensions.ensure(VIMIUM, CHROMIUM)
+            self.assertIn(extensions.APP_MODE_MARKER, settings.read_text())
+
+
 class AvailabilityTests(unittest.TestCase):
     def test_reasons(self):
         self.assertIsNone(extensions.unavailable_reason(VIMIUM, CHROMIUM, "/p"))

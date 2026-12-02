@@ -51,6 +51,44 @@ VIMIUM = Extension(
 EXTENSIONS = {VIMIUM.id: VIMIUM}
 DEFAULT = [VIMIUM.id]
 
+# A web app window (--app) can't hold tabs, so Chrome puts any new tab in a separate,
+# normal browser window. These become Vimium's default custom key mappings in our copy:
+# "new tab" commands open in the current window instead, and tab-only commands are off.
+# A user's own saved Vimium settings still take precedence.
+APP_MODE_MARKER = "xfce4-webapp:app-mode"
+VIMIUM_APP_MODE_KEYS = f"""# {APP_MODE_MARKER}
+# This web app window has no tabs, so links open here instead of in a new browser window.
+map F LinkHints.activateMode
+map O Vomnibar.activate
+map B Vomnibar.activateBookmarks
+map gE Vomnibar.activateEditUrl
+map P openCopiedUrlInCurrentTab
+unmap <a-f>
+unmap t
+unmap yt
+unmap W
+"""
+_VIMIUM_SETTINGS = "lib/settings.js"
+_VIMIUM_DEFAULT_KEYS = 'keyMappings: "# Insert your preferred key mappings here.",'
+
+
+def apply_app_mode(ext: Extension, ext_dir: Path) -> bool:
+    """Patch an installed copy for tab-less app windows. Returns True if the copy is patched."""
+    if ext.id != VIMIUM.id:
+        return True
+    settings = ext_dir / _VIMIUM_SETTINGS
+    try:
+        text = settings.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if APP_MODE_MARKER in text:
+        return True
+    if text.count(_VIMIUM_DEFAULT_KEYS) != 1:
+        return False  # a Vimium version we don't know how to patch: leave it untouched
+    text = text.replace(_VIMIUM_DEFAULT_KEYS, f"keyMappings: {json.dumps(VIMIUM_APP_MODE_KEYS)},")
+    settings.write_text(text, encoding="utf-8")
+    return True
+
 
 def get(ext_id: str) -> Extension:
     return EXTENSIONS[ext_id]
@@ -158,6 +196,7 @@ def install(ext: Extension, browser: Browser, tag: str | None = None) -> str:
         _extract(archive, tmp)
         if not (tmp / "manifest.json").is_file():
             raise ExtensionError(f"{ext.label} {tag} has no manifest.json")
+        apply_app_mode(ext, tmp)
         (tmp / VERSION_FILE).write_text(tag + "\n")
         os.chmod(tmp, 0o755)
         old = None
@@ -177,6 +216,8 @@ def ensure(ext: Extension, browser: Browser) -> Path:
     """The extension's folder for this browser, downloading it first if needed."""
     if installed_version(ext, browser) is None:
         install(ext, browser)
+    else:
+        apply_app_mode(ext, install_dir(ext, browser))  # copies made before the patch existed
     return install_dir(ext, browser)
 
 
@@ -185,5 +226,6 @@ def update(ext: Extension, browser: Browser) -> tuple[str | None, str]:
     current = installed_version(ext, browser)
     tag = latest_tag(ext)
     if current == tag:
+        apply_app_mode(ext, install_dir(ext, browser))
         return current, tag
     return current, install(ext, browser, tag)

@@ -21,4 +21,5 @@ def tarball(files, top="vimium-2.4.2", extra=()):
 VIMIUM_TARBALL = tarball({
     "manifest.json": b'{"manifest_version": 3, "name": "Vimium", "version": "2.4.2"}',
     "content_scripts/vimium.js": b"// fake",
+    "lib/settings.js": b'const defaultOptions = {\n  keyMappings: "# Insert your preferred key mappings here.",\n};\n',
 })
