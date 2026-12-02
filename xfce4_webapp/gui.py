@@ -182,22 +182,24 @@ class EditorDialog(Gtk.Dialog):
         self._update_vimium_note()
 
     def _update_vimium_note(self, *_):
-        """Explain when Vimium can't be added automatically (shared profile, Chrome, Firefox)."""
-        reason = None
+        """Explain limits of the chosen browser/profile (Firefox toolbars, Vimium support)."""
+        notes = []
         browser_id = self.browser_combo.get_active_id()
-        if browser_id and self.vimium_check.get_active():
-            try:
-                browser = browsers.get(browser_id)
-            except KeyError:
-                browser = None
-            if browser:
-                profile = (
-                    str(browser.profile_dir(self._app.slug if self._app else "<app>"))
-                    if self.profile_check.get_active() else ""
-                )
+        try:
+            browser = browsers.get(browser_id) if browser_id else None
+        except KeyError:
+            browser = None
+        if browser:
+            isolated = self.profile_check.get_active()
+            if browser.engine == browsers.FIREFOX and not isolated:
+                notes.append("Firefox can only hide its toolbars with a separate profile.")
+            if self.vimium_check.get_active():
+                profile = str(browser.profile_dir(self._app.slug if self._app else "<app>")) if isolated else ""
                 reason = extensions.unavailable_reason(extensions.VIMIUM, browser, profile)
-        self.vimium_note.set_text(reason or "")
-        self.vimium_note.set_visible(bool(reason))
+                if reason:
+                    notes.append(reason)
+        self.vimium_note.set_text("\n".join(notes))
+        self.vimium_note.set_visible(bool(notes))
 
     # --- name -----------------------------------------------------------
     def _set_name(self, name: str) -> None:

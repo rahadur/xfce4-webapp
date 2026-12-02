@@ -111,7 +111,7 @@ def installed_version(ext: Extension, browser: Browser) -> str | None:
 def unavailable_reason(ext: Extension, browser: Browser, profile: str) -> str | None:
     """Why the extension can't be loaded automatically for this app, or None if it can."""
     if browser.engine == FIREFOX:
-        return f"{ext.label} can't be added to Firefox fullscreen (kiosk) windows."
+        return f"{ext.label} is only added automatically to Chromium-based browsers, not Firefox."
     if not profile:
         return (
             f"{ext.label} is only added automatically to apps with a separate profile. "

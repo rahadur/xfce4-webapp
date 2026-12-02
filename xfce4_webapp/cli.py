@@ -26,7 +26,7 @@ def _warn_if_missing(browser_id: str | None) -> None:
 
 
 def _print_extension_notes(app) -> None:
-    for note in manager.extension_notes(app):
+    for note in manager.app_notes(app):
         _info(f"note: {note}")
 
 
@@ -187,7 +187,7 @@ def cmd_browsers(args) -> int:
         mark = "*" if default and default.id == bid else " "
         state = "installed" if bid in found else "not found"
         print(f"{mark} {bid:<17} {b.label:<36} {state}")
-    print("\n* = default. Firefox has no app mode, so it opens web apps fullscreen.")
+    print("\n* = default. Firefox web apps hide their toolbars only with a separate profile.")
     return 0
 
 

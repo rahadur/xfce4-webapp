@@ -70,12 +70,30 @@ class LaunchArgsTests(unittest.TestCase):
         b = browsers.Browser("chrome", "Chrome", ("google-chrome-stable",), browsers.CHROMIUM)
         self.assertNotIn("--user-data-dir", " ".join(b.launch_args("https://a.com", "W", None)))
 
-    def test_firefox_kiosk(self):
+    def test_firefox_window_with_profile(self):
         b = browsers.Browser("firefox", "Firefox", ("firefox",), browsers.FIREFOX)
         args = b.launch_args("https://a.com", "WebApp-a", Path("/p/a"))
-        self.assertEqual(args[1], "--kiosk")
-        self.assertEqual(args[-1], "https://a.com")
-        self.assertIn("--new-instance", args)
+        self.assertEqual(args, ["firefox", "--class", "WebApp-a", "--name", "WebApp-a",
+                                "--profile", "/p/a", "https://a.com"])
+        self.assertNotIn("--kiosk", b.launch_args("https://a.com", "W", None))
+        self.assertIn("--new-window", b.launch_args("https://a.com", "W", None))
+
+    def test_firefox_profile_hides_toolbars(self):
+        b = browsers.Browser("firefox", "Firefox", ("firefox",), browsers.FIREFOX)
+        with tempfile.TemporaryDirectory() as tmp:
+            b.prepare_profile(Path(tmp))
+            user_js = (Path(tmp) / "user.js").read_text()
+            css = (Path(tmp) / "chrome" / "userChrome.css").read_text()
+        self.assertIn('"toolkit.legacyUserProfileCustomizations.stylesheets", true', user_js)
+        self.assertIn('"browser.tabs.inTitlebar", 0', user_js)
+        self.assertIn("#nav-bar", css)
+        self.assertIn("visibility: collapse", css)
+
+    def test_chromium_profile_untouched(self):
+        b = browsers.Browser("chromium", "Chromium", ("chromium",), browsers.CHROMIUM)
+        with tempfile.TemporaryDirectory() as tmp:
+            b.prepare_profile(Path(tmp))
+            self.assertEqual(list(Path(tmp).iterdir()), [])
 
 
 if __name__ == "__main__":

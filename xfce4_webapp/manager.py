@@ -168,6 +168,18 @@ def _extension_dirs(app: WebApp, browser: Browser, strict: bool = True) -> list[
     return dirs
 
 
+def app_notes(app: WebApp) -> list[str]:
+    """Things the user should know about how this app will look and behave."""
+    browser = _resolve_browser(app.browser_id)
+    notes = []
+    if browser.engine == browsers.FIREFOX and not app.profile:
+        notes.append(
+            "Firefox can only hide its toolbars in a separate profile; with the shared profile "
+            "this app opens as a normal Firefox window."
+        )
+    return notes + extension_notes(app)
+
+
 def extension_notes(app: WebApp) -> list[str]:
     """Explanations for requested extensions that can't be loaded automatically."""
     browser = _resolve_browser(app.browser_id)
@@ -221,6 +233,8 @@ def _write(app: WebApp, direct: bool = False) -> None:
     direct=True (or no installed xfce4-webapp) runs the browser itself instead.
     """
     browser = _resolve_browser(app.browser_id)
+    if app.profile:
+        browser.prepare_profile(Path(app.profile))
     args = _launch_args(app, browser)  # also downloads extensions now, not on first launch
     tool = None if direct else _tool_command()
     if tool:

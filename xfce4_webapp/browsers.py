@@ -9,7 +9,34 @@ from pathlib import Path
 from . import paths
 
 CHROMIUM = "chromium"  # supports --app=URL: a window with no tabs or address bar
-FIREFOX = "firefox"  # no app mode; best available is --kiosk (fullscreen)
+FIREFOX = "firefox"  # no app mode: toolbars are hidden with userChrome.css in the app's profile
+
+# Written into each Firefox web app's own profile (see prepare_profile).
+FIREFOX_USER_JS = """\
+// Managed by xfce4-webapp: this file is rewritten whenever the web app is saved.
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // load userChrome.css
+user_pref("browser.tabs.inTitlebar", 0);              // window manager title bar, since tabs are hidden
+user_pref("browser.link.open_newwindow", 2);          // new-tab links open a window, not a hidden tab
+user_pref("browser.toolbars.bookmarks.visibility", "never");
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("startup.homepage_welcome_url", "");
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+"""
+
+FIREFOX_USER_CHROME_CSS = """\
+/* Managed by xfce4-webapp: hide tabs, address bar, bookmarks and sidebars. */
+#titlebar, #TabsToolbar, #nav-bar, #PersonalToolbar,
+#sidebar-main, #sidebar-box, #sidebar-splitter {
+  visibility: collapse !important;
+}
+#navigator-toolbox {
+  border-bottom: none !important;
+}
+"""
 
 
 @dataclass(frozen=True)
@@ -46,11 +73,21 @@ class Browser:
             if extension_dirs and self.can_load_extensions:
                 args.append("--load-extension=" + ",".join(str(d) for d in extension_dirs))
         else:
-            args += ["--kiosk", "--class", wm_class, "--name", wm_class]
+            args += ["--class", wm_class, "--name", wm_class]
             if profile:
-                args += ["--new-instance", "--profile", str(profile)]
+                args += ["--profile", str(profile)]
+            else:
+                args.append("--new-window")
             args.append(url)
         return args
+
+    def prepare_profile(self, profile: Path) -> None:
+        """Set up a separate profile so the window looks like an app (Firefox only)."""
+        if self.engine != FIREFOX:
+            return
+        (profile / "chrome").mkdir(parents=True, exist_ok=True)
+        (profile / "user.js").write_text(FIREFOX_USER_JS, encoding="utf-8")
+        (profile / "chrome" / "userChrome.css").write_text(FIREFOX_USER_CHROME_CSS, encoding="utf-8")
 
 
 # (id, label, executable names to try, engine)
@@ -60,7 +97,7 @@ _NATIVE = [
     ("brave", "Brave", ("brave-browser", "brave"), CHROMIUM),
     ("edge", "Microsoft Edge", ("microsoft-edge-stable", "microsoft-edge"), CHROMIUM),
     ("vivaldi", "Vivaldi", ("vivaldi-stable", "vivaldi"), CHROMIUM),
-    ("firefox", "Firefox (fullscreen kiosk)", ("firefox",), FIREFOX),
+    ("firefox", "Firefox", ("firefox",), FIREFOX),
 ]
 
 # (id, label, flatpak application id, engine)
@@ -69,7 +106,7 @@ _FLATPAK = [
     ("chrome-flatpak", "Google Chrome (Flatpak)", "com.google.Chrome", CHROMIUM),
     ("brave-flatpak", "Brave (Flatpak)", "com.brave.Browser", CHROMIUM),
     ("edge-flatpak", "Microsoft Edge (Flatpak)", "com.microsoft.Edge", CHROMIUM),
-    ("firefox-flatpak", "Firefox (Flatpak, fullscreen kiosk)", "org.mozilla.firefox", FIREFOX),
+    ("firefox-flatpak", "Firefox (Flatpak)", "org.mozilla.firefox", FIREFOX),
 ]
 
 
