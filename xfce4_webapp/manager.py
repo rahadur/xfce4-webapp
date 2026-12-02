@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import browsers, desktop, extensions, icons, paths
+from . import browsers, desktop, extensions, geometry, icons, paths
 from .browsers import Browser
 from .desktop import WebApp
 from .icons import IconData
@@ -146,8 +146,11 @@ def _check_extensions(ids: list[str]) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
-def _extension_dirs(app: WebApp, browser: Browser) -> list[Path]:
-    """Folders to pass to --load-extension, downloading extensions on first use."""
+def _extension_dirs(app: WebApp, browser: Browser, strict: bool = True) -> list[Path]:
+    """Folders to pass to --load-extension, downloading extensions on first use.
+
+    strict=False skips an extension that can't be downloaded instead of failing.
+    """
     dirs = []
     for ext_id in app.extensions:
         ext = extensions.EXTENSIONS.get(ext_id)
@@ -156,6 +159,8 @@ def _extension_dirs(app: WebApp, browser: Browser) -> list[Path]:
         try:
             dirs.append(extensions.ensure(ext, browser))
         except extensions.ExtensionError as e:
+            if not strict:
+                continue
             raise WebAppError(
                 f"Could not download {ext.label}: {e}. Check your internet connection and try "
                 f"again, or turn {ext.label} off for this app."
@@ -175,20 +180,67 @@ def extension_notes(app: WebApp) -> list[str]:
     return notes
 
 
-def _launch_args(app: WebApp, browser: Browser) -> list[str]:
+def _launch_args(app: WebApp, browser: Browser, strict: bool = True) -> list[str]:
     return browser.launch_args(
         app.url, app.wm_class, Path(app.profile) if app.profile else None,
-        _extension_dirs(app, browser),
+        _extension_dirs(app, browser, strict),
     )
 
 
-def _write(app: WebApp) -> None:
+def runtime_args(app: WebApp) -> list[str]:
+    """The full browser command for opening the app now, including its last window size."""
     browser = _resolve_browser(app.browser_id)
-    args = _launch_args(app, browser)
+    args = _launch_args(app, browser, strict=False)
+    if app.profile and browser.engine == browsers.CHROMIUM:
+        args += geometry.window_args(geometry.saved_placement(Path(app.profile), app.url))
+    return args
+
+
+def exec_app(target: str | WebApp) -> None:
+    """Replace this process with the app's browser. Launchers call this via `xfce4-webapp exec`."""
+    app = target if isinstance(target, WebApp) else find(target)
+    args = runtime_args(app)
+    try:
+        os.execvp(args[0], args)
+    except OSError as e:
+        raise WebAppError(f"Could not start {app.name}: {e}") from e
+
+
+def _tool_command() -> str | None:
+    """Path of the installed xfce4-webapp command (install.sh exports XFCE4_WEBAPP_BIN)."""
+    tool = os.environ.get("XFCE4_WEBAPP_BIN") or shutil.which("xfce4-webapp")
+    if tool and os.path.isabs(tool) and os.access(tool, os.X_OK):
+        return tool
+    return None
+
+
+def _write(app: WebApp, direct: bool = False) -> None:
+    """Write the launcher.
+
+    Normally its Exec line runs `xfce4-webapp exec <id>`, which restores the window size.
+    direct=True (or no installed xfce4-webapp) runs the browser itself instead.
+    """
+    browser = _resolve_browser(app.browser_id)
+    args = _launch_args(app, browser)  # also downloads extensions now, not on first launch
+    tool = None if direct else _tool_command()
+    if tool:
+        args = [tool, "exec", app.slug]
     path = desktop_path(app.slug)
     _atomic_write(path, desktop.to_desktop(app, args).encode("utf-8"), 0o755)
     app.path = path
     refresh_menu()
+
+
+def regenerate(direct: bool = False) -> tuple[list[WebApp], list[tuple[WebApp, str]]]:
+    """Rewrite every launcher (after upgrading or before uninstalling). Returns (done, failed)."""
+    done, failed = [], []
+    for app in list_apps():
+        try:
+            _write(app, direct=direct)
+            done.append(app)
+        except (WebAppError, OSError) as e:
+            failed.append((app, str(e)))
+    return done, failed
 
 
 def refresh_menu() -> None:
@@ -317,7 +369,7 @@ def launch(target: str | WebApp) -> None:
         if shutil.which(cmd[0]):
             break
     else:
-        cmd = _launch_args(app, _resolve_browser(app.browser_id))
+        cmd = runtime_args(app)
     try:
         subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

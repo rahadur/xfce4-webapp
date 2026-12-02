@@ -136,6 +136,20 @@ def cmd_launch(args) -> int:
     return 0
 
 
+def cmd_exec(args) -> int:
+    manager.exec_app(args.app)  # only returns on error
+    return 1
+
+
+def cmd_regenerate(args) -> int:
+    done, failed = manager.regenerate(direct=args.direct)
+    for app, error in failed:
+        _info(f"{app.name}: {error}")
+    if done or not failed:
+        print(f"Updated {len(done)} launcher(s).")
+    return 1 if failed else 0
+
+
 def cmd_update_extensions(args) -> int:
     """Update the shared extension copies used by existing web apps."""
     wanted = {}
@@ -247,6 +261,16 @@ def build_parser() -> argparse.ArgumentParser:
     la = sub.add_parser("launch", aliases=["run"], help="open a web app")
     la.add_argument("app", help="name or id of the web app")
     la.set_defaults(func=cmd_launch)
+
+    # Used by the launchers' Exec line; not listed in --help.
+    ex = sub.add_parser("exec")
+    ex.add_argument("app")
+    ex.set_defaults(func=cmd_exec)
+
+    rg_ = sub.add_parser("regenerate", help="rewrite all launchers (done automatically by install.sh)")
+    rg_.add_argument("--direct", action="store_true",
+                     help="make launchers start the browser directly, without xfce4-webapp")
+    rg_.set_defaults(func=cmd_regenerate)
 
     sub.add_parser("update-extensions", help="download the latest Vimium for your web apps").set_defaults(
         func=cmd_update_extensions)

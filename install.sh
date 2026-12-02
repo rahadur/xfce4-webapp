@@ -17,6 +17,10 @@ refresh() {
 }
 
 if [[ "${1:-}" == "--uninstall" ]]; then
+    # Launchers normally run "xfce4-webapp exec"; point them at the browser before removing it.
+    if [[ -x "$BIN" ]]; then
+        "$BIN" regenerate --direct >/dev/null || true
+    fi
     rm -rf "$LIB"
     rm -f "$BIN" "$APPS/xfce4-webapp.desktop"
     refresh
@@ -35,12 +39,15 @@ find "$LIB" -name '__pycache__' -prune -exec rm -rf {} +
 
 cat > "$BIN" <<EOF
 #!/bin/sh
+export XFCE4_WEBAPP_BIN="$BIN"
 PYTHONPATH="$LIB\${PYTHONPATH:+:\$PYTHONPATH}" exec python3 -m xfce4_webapp "\$@"
 EOF
 chmod 755 "$BIN"
 
 sed "s|^Exec=xfce4-webapp|Exec=$BIN|" "$SRC/data/xfce4-webapp.desktop" > "$APPS/xfce4-webapp.desktop"
 chmod 755 "$APPS/xfce4-webapp.desktop"
+# Bring launchers created by an older version up to date (e.g. window-size restore).
+"$BIN" regenerate >/dev/null || echo "Note: some web app launchers could not be updated; run: xfce4-webapp regenerate"
 refresh
 
 echo "Installed: $BIN"

@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -25,6 +26,8 @@ class ManagerTests(unittest.TestCase):
             # No network in tests.
             mock.patch.object(icons, "inspect_site", side_effect=AssertionError("network used")),
             mock.patch.object(extensions, "latest_tag", return_value="v2.4.2"),
+            # Launchers call the browser directly unless a test installs the tool.
+            mock.patch.object(manager, "_tool_command", return_value=None),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -86,6 +89,51 @@ class ManagerTests(unittest.TestCase):
         self.assertIn("Vimium", str(ctx.exception))
         self.assertFalse((paths.applications_dir() / "webapp-whatsapp.desktop").exists())
         self.add(name="NoVim", extension_ids=[])  # still possible without it
+
+    def test_launcher_runs_installed_tool(self):
+        with mock.patch.object(manager, "_tool_command", return_value="/home/u/.local/bin/xfce4-webapp"):
+            app = self.add()
+        self.assertIn("\nExec=/home/u/.local/bin/xfce4-webapp exec whatsapp\n", app.path.read_text())
+        self.assertTrue((self.vimium_dir / "manifest.json").is_file())  # downloaded at creation
+        validator = shutil.which("desktop-file-validate")
+        if validator:
+            result = subprocess.run([validator, str(app.path)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_exec_restores_window_size(self):
+        app = self.add(name="Python Docs", url="https://www.python.org/doc/")
+        prefs = Path(app.profile) / "Default" / "Preferences"
+        prefs.parent.mkdir(parents=True)
+        prefs.write_text(json.dumps({"browser": {"app_window_placement": {"www": {"python": {"org_/doc/": {
+            "left": 10, "top": 59, "right": 955, "bottom": 1090, "maximized": False,
+            "work_area_left": 0, "work_area_top": 29, "work_area_right": 1920, "work_area_bottom": 1080,
+        }}}}}}))
+        with mock.patch("os.execvp") as execvp:
+            manager.exec_app("python-docs")
+        cmd, args = execvp.call_args.args
+        self.assertEqual(cmd, "chromium")
+        self.assertEqual(args[:2], ["chromium", "--app=https://www.python.org/doc/"])
+        self.assertIn(f"--load-extension={self.vimium_dir}", args)
+        self.assertEqual(args[-2:], ["--window-size=945,1031", "--window-position=10,59"])
+
+    def test_exec_without_saved_size_or_vimium_copy(self):
+        app = self.add()
+        shutil.rmtree(self.vimium_dir)
+        self.download.side_effect = extensions.ExtensionError("offline")
+        with mock.patch("os.execvp") as execvp:
+            manager.exec_app(app.slug)  # still opens: no size flags, no Vimium
+        args = execvp.call_args.args[1]
+        self.assertFalse(any(a.startswith(("--window-", "--load-extension")) for a in args))
+
+    def test_regenerate(self):
+        self.add()
+        self.add(name="Gmail", url="mail.google.com")
+        with mock.patch.object(manager, "_tool_command", return_value="/opt/xfce4-webapp"):
+            done, failed = manager.regenerate()
+            self.assertEqual((len(done), failed), (2, []))
+            self.assertIn("Exec=/opt/xfce4-webapp exec gmail", manager.find("gmail").path.read_text())
+            manager.regenerate(direct=True)
+        self.assertIn("Exec=chromium --app=https://mail.google.com", manager.find("gmail").path.read_text())
 
     def test_desktop_file_validates(self):
         validator = shutil.which("desktop-file-validate")

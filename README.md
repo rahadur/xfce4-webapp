@@ -85,6 +85,12 @@ picks it up the next time it starts.
 
 ## Notes
 
+- **Window size:** launchers start apps through `xfce4-webapp exec <id>`. That step reads the window
+  size and position the browser saved last time and passes them back with `--window-size` and
+  `--window-position`, because some browsers (seen in Brave 1.101) save the size but never restore
+  it. `install.sh` updates older launchers automatically (`xfce4-webapp regenerate`). Uninstalling
+  switches them back to starting the browser directly.
+
 - **Firefox** has no app mode. If it is the only browser available, web apps open fullscreen (`--kiosk`).
 - **Taskbar grouping** relies on `StartupWMClass=WebApp-<id>`. If a web app groups with your main
   browser window, run `xprop WM_CLASS` and click the app window to see the class it really uses.
