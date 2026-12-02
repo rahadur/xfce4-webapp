@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xfce4-webapp"
+version = "0.1.0"
+description = "Turn websites into XFCE desktop applications that open without browser toolbars"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+# The GUI uses PyGObject + GTK 3 from the system packages (python3-gi / python3-gobject).
+dependencies = []
+
+[project.scripts]
+xfce4-webapp = "xfce4_webapp.cli:main"
+
+[tool.setuptools]
+packages = ["xfce4_webapp"]

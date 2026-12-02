@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.5
+Type=Application
+Name=Web Apps
+GenericName=Web App Manager
+Comment=Turn websites into desktop applications
+Exec=xfce4-webapp gui
+Icon=web-browser
+Terminal=false
+StartupNotify=true
+Categories=GTK;Network;
+Keywords=web;app;pwa;website;launcher;shortcut;
