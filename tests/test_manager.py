@@ -125,6 +125,20 @@ class ManagerTests(unittest.TestCase):
         args = execvp.call_args.args[1]
         self.assertFalse(any(a.startswith(("--window-", "--load-extension")) for a in args))
 
+    def test_firefox_app(self):
+        firefox = browsers.Browser("firefox", "Firefox", ("firefox",), browsers.FIREFOX)
+        with mock.patch.object(browsers, "detect", return_value=[firefox]):
+            app = self.add(browser_id="firefox")
+            text = app.path.read_text()
+            self.assertNotIn("--kiosk", text)
+            self.assertIn(f"--profile {app.profile} https://web.whatsapp.com", text)
+            self.assertTrue((Path(app.profile) / "chrome" / "userChrome.css").is_file())
+            self.assertTrue((Path(app.profile) / "user.js").is_file())
+            self.assertNotIn("--load-extension", text)
+            self.download.assert_not_called()
+            shared = self.add(name="Shared FF", browser_id="firefox", isolated=False)
+            self.assertIn("toolbars", manager.app_notes(shared)[0])
+
     def test_regenerate(self):
         self.add()
         self.add(name="Gmail", url="mail.google.com")

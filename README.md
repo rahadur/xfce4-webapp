@@ -78,7 +78,7 @@ Vimium is added automatically only when the browser and settings allow it:
 | Chromium, Brave, Edge or Vivaldi, with a separate profile | Loaded automatically |
 | Google Chrome | Chrome 137 and later block `--load-extension`, so the tool prints a one-time command that installs Vimium from the Chrome Web Store into that app's profile |
 | Shared profile | Not added, because it would end up in your main browser. Install it there yourself |
-| Firefox (kiosk) | Not supported |
+| Firefox | Not added automatically |
 
 `xfce4-webapp update-extensions` downloads a newer Vimium release when one exists. Each app
 picks it up the next time it starts.
@@ -91,7 +91,10 @@ picks it up the next time it starts.
   it. `install.sh` updates older launchers automatically (`xfce4-webapp regenerate`). Uninstalling
   switches them back to starting the browser directly.
 
-- **Firefox** has no app mode. If it is the only browser available, web apps open fullscreen (`--kiosk`).
+- **Firefox** has no app mode like Chromium's `--app`. Firefox web apps open as a normal window, and the
+  app's own profile gets a `userChrome.css` that hides the tabs, address bar and bookmarks, plus a
+  `user.js` that turns that stylesheet on. That needs a separate profile: with `--shared-profile`,
+  a Firefox web app opens as an ordinary Firefox window. Both files are rewritten whenever the app is saved.
 - **Taskbar grouping** relies on `StartupWMClass=WebApp-<id>`. If a web app groups with your main
   browser window, run `xprop WM_CLASS` and click the app window to see the class it really uses.
   This happens more often with `--shared-profile`.
